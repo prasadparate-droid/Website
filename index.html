@@ -2,116 +2,196 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>India Protected Areas Map</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>INDIA PROTECTED AREAS | Globe</title>
 
-  <!-- Leaflet CSS -->
-  <link
-    rel="stylesheet"
-    href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css"
-  />
+  <!-- MapLibre GL JS: real 3D globe projection -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@5.6.0/dist/maplibre-gl.css" />
 
   <style>
-    * {
-      box-sizing: border-box;
-      margin: 0;
-      padding: 0;
+    :root {
+      --ink: #050b14;
+      --paper: #eef2f5;
+      --muted: #9fb0bf;
+      --saffron: #f2a33a;
+      --panel: rgba(8, 16, 27, 0.72);
+      --line: rgba(238, 242, 245, 0.18);
     }
 
-    html, body, #map {
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html, body {
       width: 100%;
       height: 100%;
       overflow: hidden;
-      background: #cbd8df;
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      color: var(--paper);
+      font-family: "Avenir Next", "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
+      /* Starfield behind the globe */
+      background:
+        radial-gradient(1px 1px at 12% 22%, #fff, transparent 60%),
+        radial-gradient(1px 1px at 28% 78%, #cfe3ff, transparent 60%),
+        radial-gradient(1.5px 1.5px at 44% 14%, #fff, transparent 60%),
+        radial-gradient(1px 1px at 61% 66%, #fff, transparent 60%),
+        radial-gradient(1.5px 1.5px at 77% 30%, #ffe9c7, transparent 60%),
+        radial-gradient(1px 1px at 88% 82%, #fff, transparent 60%),
+        radial-gradient(1px 1px at 93% 12%, #cfe3ff, transparent 60%),
+        radial-gradient(1px 1px at 6% 58%, #fff, transparent 60%),
+        radial-gradient(1px 1px at 52% 90%, #fff, transparent 60%),
+        radial-gradient(1px 1px at 35% 40%, #fff, transparent 60%),
+        radial-gradient(ellipse at 50% 50%, #0b1a2c 0%, var(--ink) 70%);
     }
 
-    /* State name labels directly on the map */
+    #map { position: absolute; inset: 0; }
+    .maplibregl-canvas { outline: none; }
+
+    /* ---------- Overlay UI ---------- */
+    .hud {
+      position: absolute;
+      z-index: 5;
+      pointer-events: none;
+    }
+    .hud > * { pointer-events: auto; }
+
+    .title {
+      left: max(20px, env(safe-area-inset-left));
+      bottom: max(22px, env(safe-area-inset-bottom));
+      max-width: min(420px, calc(100vw - 40px));
+      pointer-events: none;
+    }
+    .title h1 {
+      font-size: clamp(22px, 3.4vw, 34px);
+      font-weight: 600;
+      letter-spacing: -0.01em;
+      line-height: 1.1;
+    }
+    .title p {
+      margin-top: 8px;
+      font-size: 14px;
+      line-height: 1.45;
+      color: var(--muted);
+      transition: opacity 0.6s ease;
+    }
+
+    .controls {
+      right: max(16px, env(safe-area-inset-right));
+      bottom: max(22px, env(safe-area-inset-bottom));
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 8px;
+    }
+    .controls button {
+      font: inherit;
+      font-size: 13px;
+      color: var(--paper);
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      padding: 8px 14px;
+      cursor: pointer;
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      transition: background 0.2s, border-color 0.2s;
+    }
+    .controls button:hover { background: rgba(20, 36, 56, 0.85); }
+    .controls button:focus-visible { outline: 2px solid var(--saffron); outline-offset: 2px; }
+    .controls button[aria-pressed="true"] { border-color: var(--saffron); }
+
+    .clock {
+      top: max(16px, env(safe-area-inset-top));
+      left: max(20px, env(safe-area-inset-left));
+      font-size: 13px;
+      color: var(--muted);
+      font-variant-numeric: tabular-nums;
+      pointer-events: none;
+    }
+    .clock b { color: var(--paper); font-weight: 600; }
+
+    /* Loading / status */
+    #status {
+      position: absolute;
+      z-index: 6;
+      top: max(16px, env(safe-area-inset-top));
+      left: 50%;
+      transform: translateX(-50%);
+      padding: 8px 16px;
+      font-size: 13px;
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      transition: opacity 0.4s ease;
+      max-width: calc(100vw - 32px);
+      text-align: center;
+    }
+    #status.hidden { opacity: 0; pointer-events: none; }
+
+    /* ---------- State labels (HTML markers) ---------- */
     .state-label {
-      background: transparent !important;
-      border: none !important;
-      box-shadow: none !important;
-      color: #1a202c;
       font-size: 11px;
       font-weight: 700;
-      letter-spacing: 0.3px;
-      text-transform: uppercase;
-      text-align: center;
+      letter-spacing: 0.02em;
+      color: #fff;
       white-space: nowrap;
       pointer-events: none;
-      text-shadow:
-        -1px -1px 0 rgba(255, 255, 255, 0.9),
-         1px -1px 0 rgba(255, 255, 255, 0.9),
-        -1px  1px 0 rgba(255, 255, 255, 0.9),
-         1px  1px 0 rgba(255, 255, 255, 0.9),
-         0px  0px 4px rgba(255, 255, 255, 0.95);
+      opacity: 0;
+      transition: opacity 0.6s ease;
+      text-shadow: 0 0 3px rgba(0,0,0,0.95), 0 0 8px rgba(0,0,0,0.85), 0 1px 2px rgba(0,0,0,0.9);
     }
+    .labels-on .state-label { opacity: 1; }
+    .state-label.linked { color: var(--saffron); }
 
-    /* Minimal popup when a state without a link is clicked */
-    .leaflet-popup-content-wrapper {
-      border-radius: 6px;
-      padding: 2px 6px;
-      box-shadow: 0 2px 10px rgba(0, 0, 0, 0.2);
-    }
-    .leaflet-popup-content {
-      margin: 6px 10px;
+    /* ---------- Popup ---------- */
+    .maplibregl-popup-content {
+      background: var(--panel);
+      color: var(--paper);
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      padding: 8px 12px;
       font-size: 13px;
       font-weight: 600;
-      color: #1a202c;
-      text-align: center;
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
     }
+    .maplibregl-popup-tip { display: none; }
 
-    /* Reset-view button under zoom controls */
-    .reset-btn {
-      width: 30px;
-      height: 30px;
-      line-height: 30px;
-      text-align: center;
-      background: #fff;
-      color: #333;
-      font-size: 16px;
-      cursor: pointer;
-      display: block;
-      text-decoration: none;
-    }
-    .reset-btn:hover {
-      background: #f4f4f4;
-    }
+    .maplibregl-ctrl-attrib { background: rgba(5, 11, 20, 0.6) !important; color: var(--muted); }
+    .maplibregl-ctrl-attrib a { color: var(--muted); }
 
-    /* Loading indicator */
-    #loader {
-      position: fixed;
-      inset: 0;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      padding: 20px;
-      text-align: center;
-      background: rgba(255, 255, 255, 0.72);
-      z-index: 9999;
-      font-size: 14px;
-      font-weight: 600;
-      color: #1f2937;
-      transition: opacity 0.3s ease;
+    @media (max-width: 560px) {
+      .title p { display: none; }
     }
-    #loader.hidden {
-      opacity: 0;
-      pointer-events: none;
+    @media (prefers-reduced-motion: reduce) {
+      .state-label, #status, .title p { transition: none; }
     }
   </style>
 </head>
 <body>
-  <div id="loader">Loading India State Boundaries...</div>
   <div id="map"></div>
 
-  <!-- Leaflet JS -->
-  <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
-  <!-- shpjs: reads .zip Shapefiles directly in the browser -->
+  <div class="hud clock" aria-live="off">UTC <b id="utc">--:--:--</b></div>
+
+  <div class="hud title">
+    <h1>INDIA PROTECTED AREAS</h1>
+    <p id="hint">Select a state to open its protected areas page.</p>
+  </div>
+
+  <div class="hud controls">
+    <button id="btnReplay" type="button">Replay intro</button>
+    <button id="btnNight" type="button" aria-pressed="true">Live day and night</button>
+    <button id="btnSpin" type="button" aria-pressed="false">Spin globe</button>
+  </div>
+
+  <div id="status">Loading India state boundaries…</div>
+
+  <script src="https://cdn.jsdelivr.net/npm/maplibre-gl@5.6.0/dist/maplibre-gl.js"></script>
+  <!-- shpjs: reads the .zip Shapefile directly in the browser -->
   <script src="https://cdn.jsdelivr.net/npm/shpjs@4.0.4/dist/shp.min.js"></script>
 
   <script>
     // =========================================================================
-    // 1. PASTE YOUR INDIVIDUAL STATE LINKS BELOW
+    // 1. STATE LINKS  (same as your original file)
     //    Leave "" empty for states that don't have a page yet.
     // =========================================================================
     const STATE_LINKS = {
@@ -155,275 +235,420 @@
       "Puducherry": ""
     };
 
-    // Opens links in a new tab (recommended for Google Sites embeds so it isn't blocked)
-    // Change to "_top" if you want it to replace the whole page instead.
-    const LINK_TARGET = "_blank";
-
-    // Relative path to "State Shapefile.zip" in the same folder as index.html
-    const SHAPEFILE_URL = encodeURI("./State Shapefile.zip");
+    const LINK_TARGET = "_blank"; // use "_top" to replace the whole page
+    const SHAPEFILE_URL = encodeURI("./State Shapefile.zip"); // same folder as index.html
 
     // =========================================================================
-    // 2. HELPER: FLEXIBLE STATE NAME MATCHING
-    //    Matches even if shapefile uses UPPERCASE, "&" vs "and", or old spellings
+    // 2. SETTINGS
     // =========================================================================
-    function normalizeName(name) {
-      return String(name || "")
-        .toLowerCase()
-        .replace(/&/g, "and")
-        .replace(/[^a-z0-9]/g, "");
-    }
+    const INDIA_CENTER = [82.8, 22.5];
+    const INDIA_BOUNDS = [[67.8, 6.2], [97.6, 37.2]];  // [west, south], [east, north]
+    const INTRO_MIN_MS = 3500;      // how long the globe spins before flying in
+    const FLY_DURATION_MS = 7500;
+
+    // Basemap: Esri World Imagery (satellite). No labels, so state names stay clean.
+    const BASEMAP_TILES = [
+      "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"
+    ];
+
+    // =========================================================================
+    // 3. STATE NAME MATCHING (flexible)
+    // =========================================================================
+    const normalizeName = (n) =>
+      String(n || "").toLowerCase().replace(/&/g, "and").replace(/[^a-z0-9]/g, "");
 
     const NORMALIZED_LINKS = {};
     for (const [state, url] of Object.entries(STATE_LINKS)) {
-      if (url && url.trim()) {
-        NORMALIZED_LINKS[normalizeName(state)] = url.trim();
-      }
+      if (url && url.trim()) NORMALIZED_LINKS[normalizeName(state)] = url.trim();
     }
 
-    // Common shapefile spelling aliases
     const ALIASES = {
-      "orissa": "odisha",
-      "nctofdelhi": "delhi",
-      "uttaranchal": "uttarakhand",
-      "pondicherry": "puducherry",
-      "andamanandnicobar": "andamanandnicobarislands",
-      "dadraandnagarhaveli": "dadraandnagarhavelianddamananddiu",
-      "damananddiu": "dadraandnagarhavelianddamananddiu"
+      orissa: "odisha",
+      nctofdelhi: "delhi",
+      uttaranchal: "uttarakhand",
+      pondicherry: "puducherry",
+      andamanandnicobar: "andamanandnicobarislands",
+      dadraandnagarhaveli: "dadraandnagarhavelianddamananddiu",
+      damananddiu: "dadraandnagarhavelianddamananddiu"
     };
 
-    function getStateUrl(stateName) {
-      const key = normalizeName(stateName);
+    function getStateUrl(name) {
+      const key = normalizeName(name);
       if (NORMALIZED_LINKS[key]) return NORMALIZED_LINKS[key];
-      if (ALIASES[key] && NORMALIZED_LINKS[ALIASES[key]]) {
-        return NORMALIZED_LINKS[ALIASES[key]];
-      }
-      return null;
+      if (ALIASES[key] && NORMALIZED_LINKS[ALIASES[key]]) return NORMALIZED_LINKS[ALIASES[key]];
+      return "";
     }
 
-    // =========================================================================
-    // 3. MAP SETUP (LOCKED TO INDIA + TERRAIN WITHOUT LABELS)
-    // =========================================================================
-    const INDIA_BOUNDS = L.latLngBounds([6.2, 67.8], [37.2, 97.6]);
-    const LOCKED_MAX_BOUNDS = L.latLngBounds([4.5, 65.5], [38.8, 99.8]);
-
-    const map = L.map("map", {
-      center: [22.5, 82.8],
-      zoom: 5,
-      minZoom: 4,
-      maxZoom: 12,
-      maxBounds: LOCKED_MAX_BOUNDS,
-      maxBoundsViscosity: 1.0,
-      zoomSnap: 0.25,
-      zoomControl: true
-    });
-
-    // Esri World Terrain Base (pure terrain, zero labels)
-    L.tileLayer(
-      "https://server.arcgisonline.com/ArcGIS/rest/services/World_Terrain_Base/MapServer/tile/{z}/{y}/{x}",
-      {
-        maxZoom: 13,
-        noWrap: true,
-        bounds: LOCKED_MAX_BOUNDS,
-        attribution: "Tiles &copy; Esri &mdash; USGS, NOAA"
-      }
-    ).addTo(map);
-
-    map.fitBounds(INDIA_BOUNDS, { padding: [10, 10] });
-    map.setMinZoom(Math.max(4, map.getZoom()));
-
-    // Reset View button under +/- controls
-    const ResetControl = L.Control.extend({
-      options: { position: "topleft" },
-      onAdd: function () {
-        const container = L.DomUtil.create("div", "leaflet-bar leaflet-control");
-        const btn = L.DomUtil.create("a", "reset-btn", container);
-        btn.href = "#";
-        btn.title = "Reset to India View";
-        btn.innerHTML = "&#8634;";
-        L.DomEvent.on(btn, "click", function (e) {
-          L.DomEvent.stop(e);
-          map.fitBounds(INDIA_BOUNDS, { padding: [10, 10] });
-        });
-        return container;
-      }
-    });
-    map.addControl(new ResetControl());
-
-    // Auto-detect state name column from State.dbf
     function getStateName(props) {
       if (!props) return "Unknown";
-      const preferredKeys = [
-        "ST_NM", "STATE_NAME", "STATE", "STATENAME",
-        "NAME_1", "NAME", "STATE_UT", "STNAME", "ADMIN"
-      ];
+      const preferred = ["ST_NM", "STATE_NAME", "STATE", "STATENAME", "NAME_1", "NAME", "STATE_UT", "STNAME", "ADMIN"];
       const keys = Object.keys(props);
-
-      for (const target of preferredKeys) {
-        const match = keys.find((k) => k.toUpperCase() === target);
-        if (match && props[match]) return String(props[match]).trim();
+      for (const t of preferred) {
+        const m = keys.find((k) => k.toUpperCase() === t);
+        if (m && props[m]) return String(props[m]).trim();
       }
       for (const k of keys) {
-        if (typeof props[k] === "string" && props[k].trim().length > 1) {
-          return props[k].trim();
-        }
+        if (typeof props[k] === "string" && props[k].trim().length > 1) return props[k].trim();
       }
       return "State";
     }
 
-    // Compute centroid of the largest polygon ring for clean label placement
-    function getLargestRingCenter(feature) {
-      const geom = feature.geometry;
-      if (!geom) return null;
+    // Centroid of the largest ring, for tidy label placement
+    function getLabelPoint(feature) {
+      const g = feature.geometry;
+      if (!g) return null;
+      let rings;
+      if (g.type === "Polygon") rings = [g.coordinates[0]];
+      else if (g.type === "MultiPolygon") rings = g.coordinates.map((p) => p[0]);
+      else return null;
 
-      let rings = [];
-      if (geom.type === "Polygon") {
-        rings = [geom.coordinates[0]];
-      } else if (geom.type === "MultiPolygon") {
-        rings = geom.coordinates.map((poly) => poly[0]);
-      } else {
-        return null;
-      }
-
-      let bestRing = rings[0];
-      let maxArea = -1;
-
+      let best = rings[0], maxArea = -1;
       for (const ring of rings) {
-        let area = 0;
+        let a = 0;
         for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
-          area += (ring[j][0] + ring[i][0]) * (ring[j][1] - ring[i][1]);
+          a += (ring[j][0] + ring[i][0]) * (ring[j][1] - ring[i][1]);
         }
-        area = Math.abs(area / 2);
-        if (area > maxArea) {
-          maxArea = area;
-          bestRing = ring;
-        }
+        a = Math.abs(a / 2);
+        if (a > maxArea) { maxArea = a; best = ring; }
       }
 
-      let cx = 0, cy = 0, signedArea = 0;
-      for (let i = 0; i < bestRing.length - 1; i++) {
-        const [x0, y0] = bestRing[i];
-        const [x1, y1] = bestRing[i + 1];
-        const a = x0 * y1 - x1 * y0;
-        signedArea += a;
-        cx += (x0 + x1) * a;
-        cy += (y0 + y1) * a;
+      let cx = 0, cy = 0, sa = 0;
+      for (let i = 0; i < best.length - 1; i++) {
+        const [x0, y0] = best[i], [x1, y1] = best[i + 1];
+        const c = x0 * y1 - x1 * y0;
+        sa += c; cx += (x0 + x1) * c; cy += (y0 + y1) * c;
       }
-
-      if (Math.abs(signedArea) < 1e-7) {
-        const lats = bestRing.map((c) => c[1]);
-        const lngs = bestRing.map((c) => c[0]);
-        return [
-          (Math.min(...lats) + Math.max(...lats)) / 2,
-          (Math.min(...lngs) + Math.max(...lngs)) / 2
-        ];
+      if (Math.abs(sa) < 1e-7) {
+        const xs = best.map((p) => p[0]), ys = best.map((p) => p[1]);
+        return [(Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...ys) + Math.max(...ys)) / 2];
       }
-
-      signedArea *= 0.5;
-      return [cy / (6 * signedArea), cx / (6 * signedArea)];
+      sa *= 0.5;
+      return [cx / (6 * sa), cy / (6 * sa)];
     }
 
-    const defaultStyle = {
-      color: "#2b3a4a",
-      weight: 1.4,
-      opacity: 0.9,
-      fillColor: "#ffffff",
-      fillOpacity: 0.08
-    };
-
-    const hoverStyle = {
-      color: "#0f172a",
-      weight: 2.5,
-      opacity: 1,
-      fillColor: "#f59e0b",
-      fillOpacity: 0.28
-    };
-
-    const labelsLayer = L.layerGroup().addTo(map);
-    let selectedLayer = null;
+    function featureBounds(feature) {
+      const b = new maplibregl.LngLatBounds();
+      const walk = (c) => (typeof c[0] === "number" ? b.extend(c) : c.forEach(walk));
+      walk(feature.geometry.coordinates);
+      return b;
+    }
 
     // =========================================================================
-    // 4. LOAD SHAPEFILE & ATTACH CLICK REDIRECTS
+    // 4. REAL-TIME DAY / NIGHT (sun position from the current UTC time)
     // =========================================================================
-    fetch(SHAPEFILE_URL)
-      .then((res) => {
-        if (!res.ok) {
-          throw new Error(`HTTP ${res.status}: Could not find 'State Shapefile.zip' in this folder.`);
-        }
-        return res.arrayBuffer();
-      })
-      .then((buffer) => shp(buffer))
-      .then((geojson) => {
-        const data = Array.isArray(geojson) ? geojson[0] : geojson;
+    function sunPosition(date) {
+      const dayMs = 86400000;
+      const startOfYear = Date.UTC(date.getUTCFullYear(), 0, 0);
+      const dayOfYear = (date.getTime() - startOfYear) / dayMs;
+      const utcHours = date.getUTCHours() + date.getUTCMinutes() / 60 + date.getUTCSeconds() / 3600;
 
-        const stateLayer = L.geoJSON(data, {
-          style: defaultStyle,
-          onEachFeature: function (feature, layer) {
-            const stateName = getStateName(feature.properties);
-            const stateUrl = getStateUrl(stateName);
+      // Solar declination (approx.) and equation of time (minutes)
+      const g = (2 * Math.PI / 365) * (dayOfYear - 1);
+      const decl = 0.006918 - 0.399912 * Math.cos(g) + 0.070257 * Math.sin(g)
+                 - 0.006758 * Math.cos(2 * g) + 0.000907 * Math.sin(2 * g)
+                 - 0.002697 * Math.cos(3 * g) + 0.00148 * Math.sin(3 * g);
+      const eot = 229.18 * (0.000075 + 0.001868 * Math.cos(g) - 0.032077 * Math.sin(g)
+                 - 0.014615 * Math.cos(2 * g) - 0.040849 * Math.sin(2 * g));
 
-            const center = getLargestRingCenter(feature) || layer.getBounds().getCenter();
-            L.tooltip({
-              permanent: true,
-              direction: "center",
-              className: "state-label"
-            })
-              .setContent(stateName)
-              .setLatLng(center)
-              .addTo(labelsLayer);
+      let lng = (12 - utcHours - eot / 60) * 15;
+      lng = ((lng + 540) % 360) - 180;
+      return { lng, lat: decl * 180 / Math.PI };
+    }
 
-            layer.on({
-              mouseover: function (e) {
-                const target = e.target;
-                target.setStyle(hoverStyle);
-                if (!L.Browser.ie && !L.Browser.opera && !L.Browser.edge) {
-                  target.bringToFront();
-                }
-              },
-              mouseout: function (e) {
-                if (selectedLayer !== e.target) {
-                  stateLayer.resetStyle(e.target);
-                }
-              },
-              click: function (e) {
-                // If a URL is configured for this state, go directly to that page
-                if (stateUrl) {
-                  window.open(stateUrl, LINK_TARGET, "noopener,noreferrer");
-                  return;
-                }
+    function nightPolygon(date) {
+      const sun = sunPosition(date);
+      let decl = sun.lat;
+      if (Math.abs(decl) < 0.01) decl = 0.01;
+      const rad = Math.PI / 180;
 
-                // Fallback if no URL is added yet: highlight & show state name
-                if (selectedLayer && selectedLayer !== e.target) {
-                  stateLayer.resetStyle(selectedLayer);
-                }
-                selectedLayer = e.target;
-                selectedLayer.setStyle(hoverStyle);
+      const ring = [];
+      for (let lng = -180; lng <= 180; lng += 2) {
+        const lat = Math.atan(-Math.cos((lng - sun.lng) * rad) / Math.tan(decl * rad)) / rad;
+        ring.push([lng, lat]);
+      }
+      // Close the shape through the pole that is in darkness
+      const poleLat = decl > 0 ? -90 : 90;
+      ring.push([180, poleLat], [-180, poleLat], ring[0]);
 
-                map.fitBounds(e.target.getBounds(), {
-                  padding: [30, 30],
-                  maxZoom: 8
-                });
+      return { type: "FeatureCollection", features: [{ type: "Feature", properties: {}, geometry: { type: "Polygon", coordinates: [ring] } }] };
+    }
 
-                L.popup({ closeButton: false, offset: [0, -4] })
-                  .setLatLng(e.latlng)
-                  .setContent(stateName)
-                  .openOn(map);
-              }
-            });
+    // =========================================================================
+    // 5. MAP
+    // =========================================================================
+    const prefersReducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+    const map = new maplibregl.Map({
+      container: "map",
+      style: {
+        version: 8,
+        projection: { type: "globe" },
+        sky: {
+          "sky-color": "#2b7bd6",
+          "horizon-color": "#9fd0ff",
+          "fog-color": "#0b2a4d",
+          "sky-horizon-blend": 0.4,
+          "horizon-fog-blend": 0.5,
+          "fog-ground-blend": 0.4,
+          "atmosphere-blend": ["interpolate", ["linear"], ["zoom"], 0, 1, 5, 1, 7, 0]
+        },
+        sources: {
+          imagery: {
+            type: "raster",
+            tiles: BASEMAP_TILES,
+            tileSize: 256,
+            maxzoom: 17,
+            attribution: "Imagery &copy; Esri, Maxar, Earthstar Geographics"
           }
-        }).addTo(map);
+        },
+        layers: [
+          { id: "imagery", type: "raster", source: "imagery", paint: { "raster-fade-duration": 300 } }
+        ]
+      },
+      center: [20, 15],
+      zoom: 1.35,
+      minZoom: 1,
+      maxZoom: 12,
+      pitch: 0,
+      attributionControl: { compact: true }
+    });
 
-        const shpBounds = stateLayer.getBounds();
-        if (shpBounds.isValid()) {
-          map.fitBounds(shpBounds, { padding: [12, 12] });
-          map.setMinZoom(Math.max(4, map.getZoom()));
-        }
+    map.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), "top-right");
 
-        document.getElementById("loader").classList.add("hidden");
-      })
-      .catch((err) => {
-        console.error("Error loading shapefile:", err);
-        document.getElementById("loader").textContent = "Error: " + err.message;
+    // ---- Intro state machine ----
+    let phase = "spinning";       // spinning | flying | explore
+    let spinning = true;
+    let userSpin = false;
+    let introStart = performance.now();
+    let dataReady = false;
+    let lastFrame = performance.now();
+
+    const statusEl = document.getElementById("status");
+    const hintEl = document.getElementById("hint");
+    const btnSpin = document.getElementById("btnSpin");
+
+    function spinStep(now) {
+      const dt = Math.min(now - lastFrame, 100);
+      lastFrame = now;
+
+      if (spinning && !map.isMoving()) {
+        const c = map.getCenter();
+        const speed = phase === "spinning" ? 0.012 : 0.008; // degrees per ms
+        map.jumpTo({ center: [c.lng + speed * dt, c.lat + (15 - c.lat) * 0.01] });
+      }
+
+      if (phase === "spinning" && dataReady && now - introStart > INTRO_MIN_MS) {
+        flyToIndia();
+      }
+      requestAnimationFrame(spinStep);
+    }
+
+    function flyToIndia() {
+      phase = "flying";
+      spinning = false;
+      hintEl.style.opacity = 0;
+      const cam = map.cameraForBounds(INDIA_BOUNDS, { padding: { top: 40, bottom: 90, left: 20, right: 20 } });
+      map.flyTo({
+        center: cam ? cam.center : INDIA_CENTER,
+        zoom: cam ? cam.zoom : 4,
+        pitch: prefersReducedMotion ? 0 : 20,
+        bearing: 0,
+        duration: prefersReducedMotion ? 1 : FLY_DURATION_MS,
+        curve: 1.6,
+        essential: true
       });
+      map.once("moveend", () => {
+        phase = "explore";
+        hintEl.textContent = "Select a state to open its protected areas page.";
+        hintEl.style.opacity = 1;
+        document.body.classList.add("labels-on");
+      });
+    }
+
+    function replayIntro() {
+      closePopups();
+      document.body.classList.remove("labels-on");
+      hintEl.style.opacity = 0;
+      map.stop();
+      phase = "spinning";
+      spinning = true;
+      introStart = performance.now() - INTRO_MIN_MS + 1500; // short spin, then fly again
+      map.easeTo({ center: [map.getCenter().lng + 60, 15], zoom: 1.35, pitch: 0, bearing: 0, duration: 1800 });
+    }
+
+    let openPopup = null;
+    function closePopups() { if (openPopup) { openPopup.remove(); openPopup = null; } }
+
+    // User drag during intro = take over; stop auto-spin
+    map.on("dragstart", () => { if (phase === "spinning") { spinning = false; } });
+
+    // ---- Controls ----
+    document.getElementById("btnReplay").addEventListener("click", replayIntro);
+
+    btnSpin.addEventListener("click", () => {
+      userSpin = !userSpin;
+      btnSpin.setAttribute("aria-pressed", String(userSpin));
+      if (userSpin) {
+        phase = "free-spin";
+        spinning = true;
+        document.body.classList.remove("labels-on");
+        map.easeTo({ zoom: 1.6, pitch: 0, duration: 1500 });
+      } else {
+        spinning = false;
+        flyToIndia();
+      }
+    });
+
+    const btnNight = document.getElementById("btnNight");
+    let nightOn = true;
+    btnNight.addEventListener("click", () => {
+      nightOn = !nightOn;
+      btnNight.setAttribute("aria-pressed", String(nightOn));
+      if (map.getLayer("night")) map.setLayoutProperty("night", "visibility", nightOn ? "visible" : "none");
+    });
+
+    // ---- Clock + night update ----
+    function tick() {
+      const now = new Date();
+      document.getElementById("utc").textContent = now.toISOString().slice(11, 19);
+    }
+    setInterval(tick, 1000);
+    tick();
+
+    function updateNight() {
+      const src = map.getSource("night");
+      if (src) src.setData(nightPolygon(new Date()));
+    }
+
+    // =========================================================================
+    // 6. LOAD SHAPEFILE AND ADD INTERACTIVE STATE LAYERS
+    // =========================================================================
+    map.on("load", async () => {
+      requestAnimationFrame((t) => { lastFrame = t; spinStep(t); });
+
+      // Day / night shading
+      map.addSource("night", { type: "geojson", data: nightPolygon(new Date()) });
+      map.addLayer({
+        id: "night",
+        type: "fill",
+        source: "night",
+        paint: { "fill-color": "#020611", "fill-opacity": 0.42 }
+      });
+      setInterval(updateNight, 60000);
+
+      try {
+        const res = await fetch(SHAPEFILE_URL);
+        if (!res.ok) throw new Error(`HTTP ${res.status}: could not find 'State Shapefile.zip' next to index.html.`);
+        const buffer = await res.arrayBuffer();
+        let geojson = await shp(buffer);
+        if (Array.isArray(geojson)) geojson = geojson[0];
+
+        // Tag each feature with its name + link
+        geojson.features.forEach((f, i) => {
+          const name = getStateName(f.properties);
+          const url = getStateUrl(name);
+          f.id = i;
+          f.properties = { ...f.properties, _name: name, _url: url, _linked: url ? 1 : 0 };
+        });
+
+        map.addSource("states", { type: "geojson", data: geojson });
+
+        // Fill: linked states get a saffron tint; hover brightens
+        map.addLayer({
+          id: "states-fill",
+          type: "fill",
+          source: "states",
+          paint: {
+            "fill-color": ["case", ["==", ["get", "_linked"], 1], "#f2a33a", "#ffffff"],
+            "fill-opacity": [
+              "case",
+              ["boolean", ["feature-state", "hover"], false], 0.4,
+              ["==", ["get", "_linked"], 1], 0.2,
+              0.04
+            ]
+          }
+        });
+
+        map.addLayer({
+          id: "states-line",
+          type: "line",
+          source: "states",
+          paint: {
+            "line-color": [
+              "case",
+              ["boolean", ["feature-state", "hover"], false], "#ffffff",
+              "#e9eef2"
+            ],
+            "line-width": [
+              "case",
+              ["boolean", ["feature-state", "hover"], false], 2.4,
+              1
+            ],
+            "line-opacity": 0.85
+          }
+        });
+
+        // State name labels
+        geojson.features.forEach((f) => {
+          const pt = getLabelPoint(f);
+          if (!pt) return;
+          const el = document.createElement("div");
+          el.className = "state-label" + (f.properties._url ? " linked" : "");
+          el.textContent = f.properties._name;
+          new maplibregl.Marker({ element: el, anchor: "center" }).setLngLat(pt).addTo(map);
+        });
+
+        // Hover
+        let hoverId = null;
+        map.on("mousemove", "states-fill", (e) => {
+          if (phase !== "explore" || !e.features.length) return;
+          map.getCanvas().style.cursor = "pointer";
+          const id = e.features[0].id;
+          if (hoverId !== null && hoverId !== id) map.setFeatureState({ source: "states", id: hoverId }, { hover: false });
+          hoverId = id;
+          map.setFeatureState({ source: "states", id }, { hover: true });
+        });
+        map.on("mouseleave", "states-fill", () => {
+          map.getCanvas().style.cursor = "";
+          if (hoverId !== null) map.setFeatureState({ source: "states", id: hoverId }, { hover: false });
+          hoverId = null;
+        });
+
+        // Click: open link, otherwise zoom in and show the name
+        map.on("click", "states-fill", (e) => {
+          if (phase !== "explore" || !e.features.length) return;
+          const f = e.features[0];
+          const { _name: name, _url: url } = f.properties;
+
+          if (url) {
+            window.open(url, LINK_TARGET, "noopener,noreferrer");
+            return;
+          }
+
+          // Need the full feature geometry for bounds (tiles can clip geometry)
+          const full = geojson.features.find((g) => g.id === f.id);
+          if (full) {
+            map.fitBounds(featureBounds(full), { padding: 60, maxZoom: 7, duration: 1200 });
+          }
+          closePopups();
+          openPopup = new maplibregl.Popup({ closeButton: false, offset: 6 })
+            .setLngLat(e.lngLat)
+            .setHTML(`${name.replace(/</g, "&lt;")}`)
+            .addTo(map);
+        });
+
+        // Labels follow visibility rules by zoom
+        map.on("zoomstart", () => {});
+
+        dataReady = true;
+        statusEl.classList.add("hidden");
+      } catch (err) {
+        console.error("Error loading shapefile:", err);
+        statusEl.textContent = "Error: " + err.message;
+        // Still fly to India so the globe animation works
+        dataReady = true;
+      }
+    });
   </script>
 </body>
 </html>
